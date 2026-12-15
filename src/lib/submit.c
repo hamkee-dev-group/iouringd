@@ -1702,18 +1702,23 @@ int iouringd_read_completion_payload(int fd,
         return -1;
     }
 
-    if (completion->payload_length == 0u) {
-        *payload_length = 0u;
-        return 0;
-    }
-
-    if (buf == NULL || buf_capacity < completion->payload_length) {
+    if (completion->payload_length != 0u && buf == NULL) {
         errno = EMSGSIZE;
         return -1;
     }
 
     while (current != NULL) {
         if (current->fd == fd && current->task_id == completion->task.task_id) {
+            if (current->payload_length != completion->payload_length) {
+                errno = EPROTO;
+                return -1;
+            }
+
+            if (buf_capacity < current->payload_length) {
+                errno = EMSGSIZE;
+                return -1;
+            }
+
             memcpy(buf, current->payload, current->payload_length);
             *payload_length = current->payload_length;
 
@@ -1730,6 +1735,11 @@ int iouringd_read_completion_payload(int fd,
 
         previous = current;
         current = current->next;
+    }
+
+    if (completion->payload_length == 0u) {
+        *payload_length = 0u;
+        return 0;
     }
 
     errno = EPROTO;
